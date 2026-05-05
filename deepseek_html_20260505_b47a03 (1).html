@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
+    <meta name="theme-color" content="#04060F">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="PsyConst">
+    <link rel="manifest" href="./manifest.json">
+    <title>Psy Constellation</title>
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Cinzel:wght@400;600&family=Inter:wght@300;400&display=swap');
+
+        :root {
+            --star-white: #E8EEFF;
+            --nebula-blue: #7C9CFF;
+            --aurora-teal: #4DFFCF;
+            --cosmos-bg: #04060F;
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bot: env(safe-area-inset-bottom, 0px);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { overflow: hidden; background: var(--cosmos-bg); font-family: 'Inter', sans-serif; height: 100vh; width: 100vw; overscroll-behavior: none; }
+
+        #starfield { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+        #nebula { position: fixed; inset: 0; z-index: 0; pointer-events: none;
+            background:
+                radial-gradient(ellipse 60% 50% at 18% 28%, rgba(107,79,187,0.09) 0%, transparent 70%),
+                radial-gradient(ellipse 50% 40% at 82% 72%, rgba(61,90,255,0.08) 0%, transparent 70%),
+                radial-gradient(ellipse 40% 60% at 55% 18%, rgba(77,255,207,0.05) 0%, transparent 70%);
+        }
+        #graph { position: fixed; inset: 0; z-index: 2; }
+
+        /* Sidebar */
+        #sidebar {
+            position: fixed; left: 0; top: 0; bottom: 0; width: 270px;
+            background: rgba(5,8,22,0.97); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            border-right: 1px solid rgba(124,156,255,0.13);
+            color: var(--star-white); padding: 24px 20px;
+            padding-top: calc(24px + var(--safe-top));
+            display: flex; flex-direction: column; gap: 14px;
+            z-index: 20; transform: translateX(-100%); transition: transform .35s cubic-bezier(.4,0,.2,1);
+        }
+        #sidebar.open { transform: translateX(0); }
+        #sidebar h2 { font-family: 'Cinzel', serif; font-size: .9rem; font-weight: 600; letter-spacing: .18em; color: var(--nebula-blue); text-transform: uppercase; }
+
+        input[type="text"] {
+            background: rgba(124,156,255,0.08); border: 1px solid rgba(124,156,255,0.22);
+            color: var(--star-white); padding: 9px 12px; border-radius: 8px; font-size: .85rem;
+            width: 100%; font-family: 'Inter', sans-serif; outline: none; transition: border-color .2s;
+        }
+        input[type="text"]:focus { border-color: rgba(124,156,255,0.5); }
+        input::placeholder { color: rgba(200,210,255,0.28); }
+
+        .btn { border: none; color: white; padding: 9px 14px; border-radius: 8px; font-size: .82rem;
+            cursor: pointer; font-family: 'Inter', sans-serif; width: 100%; text-align: left; transition: all .15s; }
+        .btn-ghost { background: rgba(124,156,255,0.07); border: 1px solid rgba(124,156,255,0.15); color: rgba(200,210,255,0.65); }
+        .btn-ghost:hover { background: rgba(124,156,255,0.14); color: #fff; }
+
+        #concept-list { flex: 1; overflow-y: auto; }
+        #concept-list::-webkit-scrollbar { width: 3px; }
+        #concept-list::-webkit-scrollbar-thumb { background: rgba(124,156,255,0.2); border-radius: 2px; }
+        .concept-item { padding: 7px 10px; border-radius: 6px; cursor: pointer; color: rgba(200,210,255,0.72);
+            font-family: 'Cormorant Garamond', serif; font-size: .95rem;
+            border-bottom: 1px solid rgba(124,156,255,0.05); transition: all .15s; }
+        .concept-item:hover { background: rgba(124,156,255,0.1); color: #fff; padding-left: 14px; }
+        .sidebar-footer { display: flex; flex-direction: column; gap: 7px; margin-top: auto; padding-top: 14px;
+            padding-bottom: var(--safe-bot); border-top: 1px solid rgba(124,156,255,0.08); }
+
+        /* Menu toggle */
+        #menu-toggle {
+            position: fixed; top: calc(20px + var(--safe-top)); left: 20px; z-index: 10;
+            width: 44px; height: 44px; border-radius: 50%;
+            background: rgba(5,8,22,0.88); border: 1px solid rgba(124,156,255,0.28);
+            color: var(--nebula-blue); font-size: 1rem; font-family: 'Cinzel', serif;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            backdrop-filter: blur(10px); transition: border-color .2s, box-shadow .2s;
+        }
+        #menu-toggle:hover { border-color: var(--nebula-blue); box-shadow: 0 0 12px rgba(124,156,255,0.2); }
+
+        /* FABs */
+        .fab-container {
+            position: fixed; bottom: calc(24px + var(--safe-bot)); right: 20px; z-index: 10;
+            display: flex; flex-direction: column; gap: 10px; align-items: flex-end;
+        }
+        .fab { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(124,156,255,0.22);
+            background: rgba(5,8,22,0.88); color: rgba(200,210,255,0.65); font-size: 1.1rem; font-family: 'Cinzel', serif;
+            display: flex; align-items: center; justify-content: center; cursor: pointer; backdrop-filter: blur(10px); transition: all .2s; }
+        .fab:hover { border-color: var(--aurora-teal); color: var(--aurora-teal); box-shadow: 0 0 14px rgba(77,255,207,0.18); }
+        .fab.active { background: rgba(77,255,207,0.1); border-color: var(--aurora-teal); color: var(--aurora-teal); box-shadow: 0 0 18px rgba(77,255,207,0.28); }
+
+        /* Banner */
+        #link-banner {
+            position: fixed; top: calc(76px + var(--safe-top)); left: 50%; transform: translateX(-50%);
+            background: rgba(5,8,22,0.92); border: 1px solid rgba(77,255,207,0.35); color: var(--aurora-teal);
+            padding: 7px 22px; border-radius: 20px; font-size: .78rem; letter-spacing: .05em;
+            z-index: 30; display: none; backdrop-filter: blur(10px); white-space: nowrap;
+        }
+        #link-banner.visible { display: block; }
+
+        /* Detail sheets */
+        .detail-sheet {
+            position: fixed; left: 16px; right: 16px;
+            bottom: calc(16px + var(--safe-bot)); max-height: 46vh;
+            border-radius: 18px; padding: 20px 22px; color: var(--star-white);
+            z-index: 25; overflow-y: auto; transform: translateY(140%); transition: transform .35s cubic-bezier(.4,0,.2,1);
+        }
+        .detail-sheet::-webkit-scrollbar { width: 3px; }
+        .detail-sheet::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 2px; }
+        .detail-sheet.open { transform: translateY(0); }
+        #node-sheet { background: linear-gradient(155deg,rgba(7,13,36,0.97),rgba(13,11,40,0.97)); border: 1px solid rgba(124,156,255,0.18); backdrop-filter: blur(24px); }
+        #edge-sheet { background: linear-gradient(155deg,rgba(3,16,20,0.97),rgba(4,18,26,0.97)); border: 1px solid rgba(77,255,207,0.18); backdrop-filter: blur(24px); }
+
+        .sheet-close { float: right; background: none; border: none; color: rgba(255,255,255,0.32); font-size: 1.15rem; cursor: pointer; line-height: 1; padding: 0; transition: color .15s; }
+        .sheet-close:hover { color: white; }
+        .sheet-eyebrow { font-family: 'Cinzel', serif; font-size: .56rem; letter-spacing: .22em; text-transform: uppercase; margin-bottom: 5px; }
+        #node-sheet .sheet-eyebrow { color: rgba(124,156,255,0.5); }
+        #edge-sheet .sheet-eyebrow { color: rgba(77,255,207,0.5); }
+        .sheet-title { font-family: 'Cormorant Garamond', serif; font-size: 1.55rem; font-weight: 300; margin-bottom: 8px; line-height: 1.2; }
+        #edge-sheet .sheet-title { font-style: italic; color: var(--aurora-teal); font-size: 1.25rem; }
+        .sheet-desc { color: rgba(200,210,255,0.58); font-size: .83rem; line-height: 1.65; margin-bottom: 12px; font-family: 'Inter', sans-serif; }
+        .sheet-actions { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+        .sheet-actions .btn { width: auto; padding: 5px 14px; font-size: .77rem; }
+        .btn-edit-s { background: rgba(61,90,255,0.22); border: 1px solid rgba(61,90,255,0.42); }
+        .btn-del-s  { background: rgba(200,50,70,0.18);  border: 1px solid rgba(200,50,70,0.38); }
+        .btn-edit-s:hover { background: rgba(61,90,255,0.4); }
+        .btn-del-s:hover  { background: rgba(200,50,70,0.36); }
+        .conn-section-title { font-family: 'Cinzel', serif; font-size: .56rem; letter-spacing: .18em; text-transform: uppercase; color: rgba(124,156,255,0.38); margin: 10px 0 5px; }
+        .conn-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid rgba(124,156,255,0.06); }
+        .conn-node { color: var(--nebula-blue); cursor: pointer; font-family: 'Cormorant Garamond', serif; font-size: 1rem; text-decoration: underline dotted rgba(124,156,255,0.35); transition: color .15s; }
+        .conn-node:hover { color: #b0c4ff; }
+        .label-pill { cursor: pointer; background: rgba(77,255,207,0.07); border: 1px solid rgba(77,255,207,0.18); color: rgba(77,255,207,0.8); padding: 1px 9px; border-radius: 10px; font-size: .7rem; transition: all .15s; }
+        .label-pill:hover { background: rgba(77,255,207,0.16); color: var(--aurora-teal); }
+        .conn-end { margin-left: auto; display: flex; gap: 6px; }
+        .icon-btn { cursor: pointer; font-size: .72rem; opacity: .3; transition: opacity .15s; user-select: none; }
+        .icon-btn:hover { opacity: 1; }
+        .endpoint-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+        .ep-pill { background: rgba(124,156,255,0.1); border: 1px solid rgba(124,156,255,0.22); color: var(--nebula-blue); padding: 4px 16px; border-radius: 20px; font-family: 'Cormorant Garamond', serif; font-size: 1rem; cursor: pointer; transition: all .15s; }
+        .ep-pill:hover { background: rgba(124,156,255,0.2); color: #b0c4ff; }
+        .ep-arrow { color: rgba(77,255,207,0.35); font-size: .85rem; }
+
+        /* Modal (aumentado z-index para 50) */
+        #modal-overlay {
+            position: fixed; inset: 0; z-index: 50;
+            background: rgba(2,4,12,0.78); backdrop-filter: blur(8px);
+            display: none; align-items: center; justify-content: center; padding: 20px;
+        }
+        #modal-overlay.open { display: flex; }
+        .modal-box {
+            background: linear-gradient(160deg,rgba(8,14,38,0.99),rgba(12,10,38,0.99));
+            border: 1px solid rgba(124,156,255,0.22); border-radius: 20px; padding: 28px 24px;
+            width: 100%; max-width: 380px; color: var(--star-white);
+            box-shadow: 0 0 60px rgba(100,130,255,0.15); animation: modalIn .25s cubic-bezier(.34,1.4,.64,1);
+            max-height: 80vh; overflow-y: auto;
+        }
+        @keyframes modalIn { from{opacity:0;transform:scale(.92)} to{opacity:1;transform:scale(1)} }
+        .modal-eyebrow { font-family: 'Cinzel', serif; font-size: .55rem; letter-spacing: .22em; text-transform: uppercase; color: rgba(124,156,255,0.45); margin-bottom: 8px; }
+        .modal-title   { font-family: 'Cormorant Garamond', serif; font-size: 1.3rem; font-weight: 300; margin-bottom: 12px; line-height: 1.3; }
+        .modal-body    { font-size: .83rem; color: rgba(200,210,255,0.6); line-height: 1.6; margin-bottom: 20px; }
+        .modal-input, .modal-select {
+            background: rgba(124,156,255,0.08); border: 1px solid rgba(124,156,255,0.22);
+            color: var(--star-white); padding: 10px 12px; border-radius: 10px; font-size: .88rem;
+            width: 100%; font-family: 'Inter', sans-serif; outline: none; margin-bottom: 10px; transition: border-color .2s;
+        }
+        .modal-select option { background: #0a0f24; color: white; }
+        .modal-input:focus, .modal-select:focus { border-color: rgba(124,156,255,0.5); }
+        textarea.modal-input { resize: vertical; min-height: 80px; line-height: 1.5; }
+        .modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+        .modal-btn { padding: 8px 22px; border-radius: 10px; font-size: .82rem; cursor: pointer; font-family: 'Inter', sans-serif; border: none; transition: all .15s; }
+        .modal-btn-cancel  { background: rgba(124,156,255,0.08); border: 1px solid rgba(124,156,255,0.15); color: rgba(200,210,255,0.6); }
+        .modal-btn-cancel:hover { background: rgba(124,156,255,0.14); color: #fff; }
+        .modal-btn-confirm { background: linear-gradient(135deg,#3d5aff,#6B4FBB); color: white; }
+        .modal-btn-confirm:hover { filter: brightness(1.15); }
+        .modal-btn-danger  { background: rgba(200,50,70,0.25); border: 1px solid rgba(200,50,70,0.45); color: #ff9aaa; }
+        .modal-btn-danger:hover  { background: rgba(200,50,70,0.4); }
+        .modal-btn-undo { background: rgba(77,255,207,0.12); border: 1px solid rgba(77,255,207,0.35); color: var(--aurora-teal); }
+        .modal-btn-undo:hover { background: rgba(77,255,207,0.22); }
+
+        .export-option { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px; cursor: pointer; border: 1px solid rgba(124,156,255,0.12); margin-bottom: 8px; transition: background .15s; background: rgba(124,156,255,0.04); }
+        .export-option:hover { background: rgba(124,156,255,0.1); }
+        .export-option-icon { font-size: 1.6rem; }
+        .export-option-title { font-family: 'Cinzel', serif; font-size: .75rem; letter-spacing: .08em; color: var(--star-white); }
+        .export-option-desc  { font-size: .72rem; color: rgba(200,210,255,0.45); margin-top: 2px; }
+
+        .paste-area { background: rgba(124,156,255,0.05); border: 1px dashed rgba(124,156,255,0.25); border-radius: 10px; padding: 10px 12px; color: rgba(200,210,255,0.7); font-size: .8rem; font-family: 'Inter', sans-serif; width: 100%; min-height: 100px; resize: vertical; outline: none; margin-bottom: 10px; transition: border-color .2s; line-height: 1.5; }
+        .paste-area:focus { border-color: rgba(124,156,255,0.5); }
+
+        /* Subconstellation */
+        #sub-overlay {
+            position: fixed; inset: 0; z-index: 45;
+            display: none; align-items: center; justify-content: center;
+            background: rgba(2,4,12,0.82); backdrop-filter: blur(6px);
+        }
+        #sub-overlay.open { display: flex; animation: fadeIn .3s ease; }
+        @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+
+        #sub-canvas { position: relative; width: min(88vw,420px); aspect-ratio: 1; }
+
+        .sub-center {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+            width: 88px; height: 88px; border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #2a3a9e, #0d1240);
+            border: 2px solid rgba(124,156,255,0.7);
+            box-shadow: 0 0 32px rgba(100,130,255,0.4), 0 0 80px rgba(100,130,255,0.15);
+            display: flex; align-items: center; justify-content: center;
+            font-family: 'Cinzel', serif; font-size: .72rem; color: #C8D8FF; text-align: center; z-index: 2; padding: 8px;
+        }
+        #sub-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: visible; }
+
+        .sub-sat {
+            position: absolute; width: 66px; height: 66px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 2px;
+            cursor: pointer; text-align: center;
+            transform: translate(-50%,-50%) scale(0);
+            transition: transform .4s cubic-bezier(.34,1.56,.64,1), left .3s, top .3s, opacity .3s, filter .3s;
+            z-index: 3;
+        }
+        .sub-sat.in { transform: translate(-50%,-50%) scale(1); }
+        .sub-sat:hover { transform: translate(-50%,-50%) scale(1.1); }
+        .sub-sat.selected {
+            position: fixed;
+            top: calc(80px + var(--safe-top));
+            left: 20px;
+            transform: scale(1.15);
+            z-index: 46;
+            width: 66px; height: 66px;
+        }
+        .sub-sat.dimmed {
+            opacity: 0.25;
+            filter: saturate(0.2) brightness(0.5);
+            transform: translate(-50%,-50%) scale(0.85);
+        }
+        .sub-sat-bg    { position: absolute; inset: 0; border-radius: 50%; opacity: .9; }
+        .sub-sat-icon  { position: relative; font-size: 1.25rem; z-index: 1; line-height: 1; }
+        .sub-sat-label { position: relative; font-family: 'Cinzel', serif; font-size: .5rem; letter-spacing: .06em; color: rgba(255,255,255,0.9); z-index: 1; line-height: 1.2; padding: 0 4px; }
+        .sub-sat-ring  { position: absolute; inset: -5px; border-radius: 50%; border: 2px solid transparent; transition: border-color .25s, box-shadow .25s; }
+
+        .sub-sat.selected.sat-historia .sub-sat-ring  { border-color: rgba(180,100,255,0.9); box-shadow: 0 0 22px rgba(160,80,255,0.7), 0 0 50px rgba(160,80,255,0.3); }
+        .sub-sat.selected.sat-caso     .sub-sat-ring  { border-color: rgba(77,200,255,0.9);  box-shadow: 0 0 22px rgba(77,200,255,0.7), 0 0 50px rgba(77,200,255,0.3); }
+        .sub-sat.selected.sat-autor    .sub-sat-ring  { border-color: rgba(80,220,130,0.9);  box-shadow: 0 0 22px rgba(80,220,130,0.7), 0 0 50px rgba(80,220,130,0.3); }
+        .sub-sat.selected.sat-clinica  .sub-sat-ring  { border-color: rgba(255,160,40,0.9);  box-shadow: 0 0 22px rgba(255,160,40,0.7), 0 0 50px rgba(255,160,40,0.3); }
+        .sub-sat.selected.sat-contrapon .sub-sat-ring { border-color: rgba(255,80,100,0.9);  box-shadow: 0 0 22px rgba(255,80,100,0.7), 0 0 50px rgba(255,80,100,0.3); }
+
+        .sub-line { transition: stroke .3s, stroke-opacity .3s; }
+        .sub-line.active   { stroke: rgba(124,156,255,0.55) !important; stroke-opacity: 1 !important; }
+        .sub-line.inactive { stroke-opacity: 0.06 !important; }
+
+        .sat-historia  .sub-sat-bg { background: radial-gradient(circle at 35% 35%, #3d1a6e, #1a0a30); border: 1.5px solid rgba(180,100,255,0.5); }
+        .sat-caso      .sub-sat-bg { background: radial-gradient(circle at 35% 35%, #0e3d5a, #04151f); border: 1.5px solid rgba(77,200,255,0.5); }
+        .sat-autor     .sub-sat-bg { background: radial-gradient(circle at 35% 35%, #1e4a1e, #0a1a0a); border: 1.5px solid rgba(80,220,130,0.5); }
+        .sat-clinica   .sub-sat-bg { background: radial-gradient(circle at 35% 35%, #4a2800, #1a0e00); border: 1.5px solid rgba(255,160,40,0.5); }
+        .sat-contrapon .sub-sat-bg { background: radial-gradient(circle at 35% 35%, #4a0e1a, #1a0408); border: 1.5px solid rgba(255,80,100,0.5); }
+
+        #sub-detail {
+            position: fixed;
+            top: calc(80px + var(--safe-top));
+            left: 100px;
+            right: 16px;
+            bottom: calc(60px + var(--safe-bot));
+            background: rgba(5,8,22,0.97); border: 1px solid rgba(124,156,255,0.2);
+            border-radius: 16px; padding: 18px 20px; color: var(--star-white); z-index: 46;
+            display: none; overflow-y: auto;
+            box-shadow: 0 0 40px rgba(0,0,0,0.7);
+        }
+        #sub-detail.open { display: block; }
+        #sub-detail .sd-eyebrow { font-family: 'Cinzel', serif; font-size: .55rem; letter-spacing: .2em; text-transform: uppercase; color: rgba(124,156,255,0.45); margin-bottom: 4px; }
+        #sub-detail .sd-title   { font-family: 'Cormorant Garamond', serif; font-size: 1.1rem; font-weight: 300; margin-bottom: 6px; }
+        #sub-detail .sd-body    { font-size: .8rem; color: rgba(200,210,255,0.6); line-height: 1.6; }
+        #sub-detail .sd-close   { float: right; background: none; border: none; color: rgba(255,255,255,0.35); cursor: pointer; font-size: 1rem; padding: 0; transition: color .15s; }
+        #sub-detail .sd-close:hover { color: white; }
+
+        #sub-close {
+            position: absolute; top: calc(16px + var(--safe-top)); right: 16px; z-index: 46;
+            background: rgba(5,8,22,0.8); border: 1px solid rgba(255,255,255,0.12);
+            color: rgba(255,255,255,0.5); width: 38px; height: 38px; border-radius: 50%;
+            font-size: .9rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: color .15s;
+        }
+        #sub-close:hover { color: white; }
+
+        #sub-add-facet {
+            position: absolute; top: calc(16px + var(--safe-top)); left: 16px; z-index: 46;
+            background: rgba(5,8,22,0.8); border: 1px solid rgba(255,255,255,0.12);
+            color: rgba(255,255,255,0.5); width: 38px; height: 38px; border-radius: 50%;
+            font-size: .9rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: color .15s;
+        }
+        #sub-add-facet:hover { color: var(--aurora-teal); border-color: var(--aurora-teal); }
+
+        #install-bar {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+            background: linear-gradient(90deg, rgba(61,90,255,0.95), rgba(107,79,187,0.95));
+            backdrop-filter: blur(10px); padding: 10px 16px;
+            display: none; align-items: center; gap: 10px;
+            font-size: .8rem; color: white;
+        }
+        #install-bar.show { display: flex; }
+        #install-bar span { flex: 1; }
+        #install-btn { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4); color: white; padding: 5px 16px; border-radius: 20px; font-size: .78rem; cursor: pointer; white-space: nowrap; }
+        #install-dismiss { background: none; border: none; color: rgba(255,255,255,0.5); font-size: 1rem; cursor: pointer; padding: 0 4px; }
+    </style>
+</head>
+<body>
+
+<canvas id="starfield"></canvas>
+<div id="nebula"></div>
+<div id="graph"></div>
+
+<div id="install-bar">
+    <span>✦ Instalar Psy Constellation como app</span>
+    <button id="install-btn">Instalar</button>
+    <button id="install-dismiss">✕</button>
+</div>
+
+<button id="menu-toggle">✦</button>
+<div class="fab-container">
+    <button class="fab" id="add-fab"  title="Adicionar conceito">✦</button>
+    <button class="fab" id="link-fab" title="Criar ligação">⟡</button>
+    <button class="fab" id="fit-fab"  title="Ajustar vista">⊙</button>
+</div>
+<div id="link-banner"></div>
+
+<div id="sidebar">
+    <h2>✦ Constelação Psy</h2>
+    <input type="text" id="search-input" placeholder="Buscar conceito…">
+    <div id="concept-list"></div>
+    <div class="sidebar-footer">
+        <button class="btn btn-ghost" id="export-btn">↑ Exportar</button>
+        <button class="btn btn-ghost" id="import-btn">↓ Importar</button>
+        <input type="file" id="import-file" accept=".json" style="display:none">
+        <button class="btn btn-ghost" id="close-sidebar-btn" style="text-align:center">Fechar</button>
+    </div>
+</div>
+
+<div id="node-sheet" class="detail-sheet">
+    <button class="sheet-close" id="close-node">✕</button>
+    <div id="node-content"></div>
+</div>
+<div id="edge-sheet" class="detail-sheet">
+    <button class="sheet-close" id="close-edge">✕</button>
+    <div id="edge-content"></div>
+</div>
+
+<div id="modal-overlay">
+    <div class="modal-box">
+        <div class="modal-eyebrow" id="modal-eyebrow"></div>
+        <div class="modal-title"   id="modal-title"></div>
+        <div class="modal-body"    id="modal-body"></div>
+        <div id="modal-fields"></div>
+        <div class="modal-actions" id="modal-actions"></div>
+    </div>
+</div>
+
+<div id="sub-overlay">
+    <button id="sub-close">✕</button>
+    <button id="sub-add-facet" title="Nova faceta">✧</button>
+    <div id="sub-canvas">
+        <svg id="sub-lines"></svg>
+        <div id="sub-center" class="sub-center"></div>
+    </div>
+    <div id="sub-detail"></div>
+</div>
+
+<script>
+(function(){
+'use strict';
+if(typeof vis==='undefined'){ document.body.innerHTML='<p style="color:white;padding:30px">Erro: vis-network não carregou. Verifique sua conexão.</p>'; return; }
+
+/* Service Worker */
+if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+
+/* PWA Install */
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    document.getElementById('install-bar').classList.add('show');
+});
+document.getElementById('install-btn').onclick = async () => {
+    if(!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    document.getElementById('install-bar').classList.remove('show');
+};
+document.getElementById('install-dismiss').onclick = () => document.getElementById('install-bar').classList.remove('show');
+
+/* Starfield */
+(function(){
+    const cv=document.getElementById('starfield'), ctx=cv.getContext('2d');
+    function resize(){ cv.width=innerWidth; cv.height=innerHeight; }
+    resize(); window.addEventListener('resize',resize);
+    const stars=Array.from({length:280},()=>({x:Math.random(),y:Math.random(),r:Math.random()*1.4+0.15,baseA:Math.random()*0.8+0.1,speed:Math.random()*0.003+0.001,phase:Math.random()*Math.PI*2,warm:Math.random()>0.72}));
+    function draw(t){ ctx.clearRect(0,0,cv.width,cv.height); stars.forEach(s=>{ const a=s.baseA*(0.42+0.58*Math.sin(t*s.speed+s.phase)); ctx.beginPath(); ctx.arc(s.x*cv.width,s.y*cv.height,s.r,0,Math.PI*2); ctx.fillStyle=s.warm?`rgba(255,244,220,${a})`:`rgba(200,215,255,${a})`; ctx.fill(); }); requestAnimationFrame(draw); }
+    requestAnimationFrame(draw);
+})();
+
+/* Modal */
+const modalOverlay = document.getElementById('modal-overlay');
+function showModal({ eyebrow='', title='', body='', fields=[], buttons=[] }){
+    return new Promise(resolve=>{
+        document.getElementById('modal-eyebrow').textContent = eyebrow;
+        document.getElementById('modal-title').textContent   = title;
+        document.getElementById('modal-body').innerHTML      = body;
+        const fWrap = document.getElementById('modal-fields');
+        fWrap.innerHTML = '';
+        fields.forEach(f=>{
+            if(f.type === 'select'){
+                const sel = document.createElement('select');
+                sel.className = 'modal-select';
+                sel.id = 'mf_'+f.key;
+                if(f.options) f.options.forEach(o=>{ const opt=document.createElement('option'); opt.value=o.value; opt.textContent=o.label; sel.appendChild(opt); });
+                fWrap.appendChild(sel);
+            } else {
+                const el = document.createElement(f.type==='textarea'||f.type==='paste'?'textarea':'input');
+                el.className   = f.type==='paste'?'paste-area':'modal-input';
+                el.placeholder = f.placeholder||'';
+                el.id          = 'mf_'+f.key;
+                if(f.value!==undefined) el.value=f.value;
+                if(f.type==='textarea'||f.type==='paste'){ el.rows=f.rows||3; }
+                fWrap.appendChild(el);
+            }
+        });
+        const aWrap = document.getElementById('modal-actions');
+        aWrap.innerHTML='';
+        buttons.forEach(b=>{
+            const btn=document.createElement('button');
+            btn.className='modal-btn '+(b.cls||'modal-btn-confirm');
+            btn.textContent=b.label;
+            btn.onclick=()=>{
+                const vals={};
+                fields.forEach(f=>{ const el=document.getElementById('mf_'+f.key); vals[f.key]=el?el.value:''; });
+                modalOverlay.classList.remove('open');
+                resolve({action:b.action,vals});
+            };
+            aWrap.appendChild(btn);
+        });
+        modalOverlay.classList.add('open');
+        if(fields.length) setTimeout(()=>{ const first=document.getElementById('mf_'+fields[0].key); if(first) first.focus(); },80);
+    });
+}
+function cosmosConfirm(title,body){ return showModal({eyebrow:'Confirmação',title,body,buttons:[{label:'Cancelar',action:'cancel',cls:'modal-btn-cancel'},{label:'Confirmar',action:'ok',cls:'modal-btn-danger'}]}).then(r=>r.action==='ok'); }
+function cosmosPrompt(eyebrow,title,fieldDefs){ return showModal({eyebrow,title,fields:fieldDefs,buttons:[{label:'Cancelar',action:'cancel',cls:'modal-btn-cancel'},{label:'Salvar',action:'ok',cls:'modal-btn-confirm'}]}).then(r=>r.action==='ok'?r.vals:null); }
+
+/* Undo (integrado aos modais) */
+let lastUndoSnapshot = null, lastUndoTime = null;
+function pushUndo(label,snapshot){
+    lastUndoSnapshot = JSON.parse(JSON.stringify(snapshot));
+    lastUndoTime = new Date().toLocaleString('pt-BR');
+}
+function performUndo(){
+    if(!lastUndoSnapshot) return false;
+    data = JSON.parse(JSON.stringify(lastUndoSnapshot));
+    saveData(); updateGraph(); renderList(); clearAll();
+    lastUndoSnapshot = null; lastUndoTime = null;
+    return true;
+}
+
+/* Data */
+const STORAGE_KEY='psy_v16';
+let data={nodes:[],links:[]};
+let network=null,selectedNodeId=null,linkMode=false,linkFirstNode=null;
+let holdTimer=null,holdNodeId=null, currentSubNodeId = null;
+const HOLD_MS=500;
+
+const FACET_META={
+    historia:  {icon:'📜',label:'Contexto',    cls:'sat-historia' },
+    caso:      {icon:'🧩',label:'Caso clínico', cls:'sat-caso'     },
+    autor:     {icon:'✍', label:'Autores',      cls:'sat-autor'    },
+    clinica:   {icon:'🌀',label:'Na clínica',   cls:'sat-clinica'  },
+    contrapon: {icon:'⚡',label:'Contraponto',  cls:'sat-contrapon'}
+};
+
+function normalizeLinks(links){
+    return (links||[]).map(l=>({source:typeof l.source==='object'?l.source.id:String(l.source),target:typeof l.target==='object'?l.target.id:String(l.target),label:l.label||'',desc:l.desc||''}));
+}
+
+const DEFAULT_DATA = {
+    nodes:[
+        {id:'gozo',label:'Gozo',description:'Excede o princípio do prazer, ligado ao real.',facets:[{type:'historia',title:'Origem',body:'Lacan elabora o gozo a partir dos anos 1960.'},{type:'caso',title:'O homem dos ratos',body:'Gozo masoquista do sujeito frente à fantasia da tortura.'},{type:'autor',title:'Lacan & Miller',body:'Miller sistematizou as fases do gozo.'},{type:'clinica',title:'Na direção do tratamento',body:'O analista opera como semblant do objeto a.'},{type:'contrapon',title:'Prazer vs. Gozo',body:'O princípio do prazer visa reduzir a tensão; o gozo a intensifica.'}]},
+        {id:'desejo',label:'Desejo',description:'Retorno a traços mnêmicos de satisfação.',facets:[{type:'historia',title:'De Freud a Lacan',body:'Desejo é sempre desejo do Outro.'},{type:'caso',title:'Dora',body:'O desejo funciona em cadeia.'},{type:'autor',title:'Lacan, Hegel, Kojève',body:'Desejo como reconhecimento e metonímia.'},{type:'clinica',title:'O desejo do analista',body:'Desejo que não é de curar, mas de obter a diferença absoluta.'},{type:'contrapon',title:'Desejo ≠ Necessidade',body:'O desejo é estruturalmente insatisfeito.'}]},
+        {id:'objeto-a',label:'Objeto a',description:'Causa do desejo, objeto perdido.',facets:[{type:'historia',title:'Invenção',body:'Lacan no Seminário X.'},{type:'caso',title:'O olhar como objeto',body:'Na agorafobia, o olhar do Outro.'},{type:'autor',title:'Lacan (Sem. X e XI)',body:'Olho vs. olhar.'},{type:'clinica',title:'Objeto a e angústia',body:'Angústia quando o objeto a está prestes a se revelar.'},{type:'contrapon',title:'Objeto ≠ Ideal',body:'Resíduo irrepresentável.'}]},
+        {id:'simbolico',label:'Simbólico',description:'Registro da linguagem e da falta.',facets:[{type:'historia',title:'Os três registros',body:'RSI introduzido nos anos 1950.'},{type:'caso',title:'O Nome-do-Pai',body:'Foraclusão na psicose de Schreber.'},{type:'autor',title:'Saussure & Lévi-Strauss',body:'Estruturalismo linguístico.'},{type:'clinica',title:'Efeito terapêutico',body:'A interpretação opera no Simbólico.'},{type:'contrapon',title:'Simbólico ≠ Imaginário',body:'Diferença radical vs. semelhanças.'}]},
+        {id:'real',label:'Real',description:'O impossível, escapa à simbolização.',facets:[{type:'historia',title:'Evolução',body:'Torna-se o impossível de simbolizar.'},{type:'caso',title:'O trauma',body:'Encontro com o Real.'},{type:'autor',title:'Lacan tardio & Badiou',body:'Impasse da formalização.'},{type:'clinica',title:'O Real no sintoma',body:'Gozo que insiste para além do sentido.'},{type:'contrapon',title:'Real ≠ Realidade',body:'Realidade é construção fantasmática.'}]},
+        {id:'falta',label:'Falta',description:'Falta estrutural que move o desejo.',facets:[{type:'historia',title:'Falta originária',body:'Entrada na linguagem produz perda.'},{type:'caso',title:'O luto',body:'Trabalho de elaborar a falta.'},{type:'autor',title:'Heidegger & Lacan',body:'Falta-de-ser.'},{type:'clinica',title:'Falta e demanda',body:'Analista preserva a falta.'},{type:'contrapon',title:'Falta ≠ Carência',body:'Condição de possibilidade do desejo.'}]}
+    ],
+    links:[
+        {source:'gozo',target:'desejo',label:'articulação',desc:'O gozo articula-se ao desejo sem coincidir.'},
+        {source:'gozo',target:'objeto-a',label:'mais-de-gozar',desc:'Objeto a como quantum de gozo.'},
+        {source:'desejo',target:'falta',label:'causa',desc:'Desejo causado pela falta.'},
+        {source:'desejo',target:'simbolico',label:'cadeia',desc:'Desejo circula na cadeia significante.'},
+        {source:'objeto-a',target:'real',label:'resto',desc:'Objeto a é resto real.'},
+        {source:'simbolico',target:'falta',label:'inscrição',desc:'Simbólico inscreve a falta.'}
+    ]
+};
+
+function loadData(){
+    try{ const raw=localStorage.getItem(STORAGE_KEY); if(raw){ const p=JSON.parse(raw); p.links=normalizeLinks(p.links); data=p; return; } }catch(e){}
+    data=JSON.parse(JSON.stringify(DEFAULT_DATA));
+    saveData();
+}
+function saveData(){ localStorage.setItem(STORAGE_KEY,JSON.stringify(data)); }
+function findLink(a,b){ return data.links.find(l=>(l.source===a&&l.target===b)||(l.source===b&&l.target===a)); }
+
+/* Vis Network */
+function makeVisNodes(){ return data.nodes.map(n=>({id:n.id,label:n.label})); }
+function makeVisEdges(){ return data.links.map((l,i)=>({id:'e'+i,from:l.source,to:l.target,label:l.label||''})); }
+
+function initNetwork(){
+    const container=document.getElementById('graph');
+    network=new vis.Network(container,{nodes:new vis.DataSet(makeVisNodes()),edges:new vis.DataSet(makeVisEdges())},{
+        nodes:{ shape:'dot', size:14, font:{color:'#C8D8FF',size:12,face:'Cinzel, serif'}, borderWidth:2,
+            color:{background:'#131c4e',border:'#4a65cc',highlight:{background:'#1f2e7a',border:'#ffffff'},hover:{background:'#1a2560',border:'#7C9CFF'}},
+            shadow:{enabled:true,color:'rgba(100,130,255,0.3)',size:8}
+        },
+        edges:{ arrows:{to:{enabled:false}}, hoverWidth:1.5,
+            font:{size:11,color:'#ffffff',face:'Inter, sans-serif',strokeWidth:4,strokeColor:'rgba(2,4,12,0.98)',align:'middle'},
+            color:{color:'rgba(77,255,207,0.18)',highlight:'rgba(77,255,207,0.75)',hover:'rgba(77,255,207,0.42)'},
+            smooth:{type:'curvedCW',roundness:0.12}, width:1.2, selectionWidth:2.5
+        },
+        physics:{ solver:'forceAtlas2Based', forceAtlas2Based:{gravitationalConstant:-35,centralGravity:0.005,springLength:250,springConstant:0.02,damping:0.4}, stabilization:{iterations:150,updateInterval:20}, minVelocity:0.05 },
+        interaction:{ hover:true, zoomView:true, dragView:true, dragNodes:true, tooltipDelay:999999 }
+    });
+    network.on('click',params=>{
+        if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+        if(holdNodeId){holdNodeId=null;return;}
+        if(linkMode){ if(params.nodes.length) handleLinkClick(params.nodes[0]); return; }
+        if(params.nodes.length){ closeEdgeSheet(); selectNode(params.nodes[0],false); }
+        else if(params.edges.length){ closeNodeSheet(); const ve=network.body.data.edges.get(params.edges[0]); if(ve) openEdgeSheet(ve.from,ve.to); }
+        else clearAll();
+    });
+    network.on('hold',params=>{ if(params.nodes.length&&!linkMode) openSubconstellation(params.nodes[0]); });
+
+    container.addEventListener('touchstart',e=>{
+        if(e.touches.length!==1) return;
+        const nid=network.getNodeAt({x:e.touches[0].clientX,y:e.touches[0].clientY});
+        if(nid!==undefined&&!linkMode){holdTimer=setTimeout(()=>{holdNodeId=nid;holdTimer=null;openSubconstellation(nid);},HOLD_MS);}
+    },{passive:true});
+    container.addEventListener('touchend',()=>{if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}},{passive:true});
+    setTimeout(()=>network.fit({animation:true}),700);
+}
+
+function getRelated(id){ const s=new Set(); data.links.forEach(l=>{if(l.source===id)s.add(l.target);if(l.target===id)s.add(l.source);}); return s; }
+function applyColors(){
+    if(!network) return;
+    const rel=selectedNodeId?getRelated(selectedNodeId):new Set();
+    const updates=[];
+    data.nodes.forEach(n=>{
+        let color,size=14,borderWidth=2,shadow={enabled:true,size:8,color:'rgba(100,130,255,0.3)'};
+        if(!selectedNodeId){
+            color={background:'#131c4e',border:'#4a65cc'};
+        } else if(n.id===selectedNodeId){
+            color={background:'#1e2e88',border:'#ffffff'};
+            size=18; borderWidth=3; shadow={enabled:true,size:15,color:'rgba(100,130,255,0.7)'};
+        } else if(rel.has(n.id)){
+            color={background:'#093040',border:'#4DFFCF'};
+            size=16; borderWidth=2.5; shadow={enabled:true,size:12,color:'rgba(77,255,207,0.5)'};
+        } else {
+            color={background:'rgba(16,20,46,0.55)',border:'rgba(74,101,204,0.12)'};
+            size=11; borderWidth=1; shadow={enabled:false};
+        }
+        updates.push({id:n.id,color,size,borderWidth,shadow});
+    });
+    network.body.data.nodes.update(updates);
+}
+function selectNode(id,focus){
+    selectedNodeId=id;
+    const node=data.nodes.find(n=>n.id===id);
+    if(node){ openNodeSheet(node); if(focus) network.focus(id,{scale:1.6,animation:true}); }
+    applyColors();
+}
+// NOVO: seleciona nó sem abrir detalhes (para link mode)
+function selectNodeSilently(id){
+    selectedNodeId = id;
+    applyColors();
+    if(network) network.focus(id, {scale:1.3, animation:true});
+}
+function clearAll(){ selectedNodeId=null; closeNodeSheet(); closeEdgeSheet(); applyColors(); network.fit({animation:true}); }
+
+/* Subconstellation */
+const subOverlay=document.getElementById('sub-overlay'), subCanvas=document.getElementById('sub-canvas'),
+      subCenter=document.getElementById('sub-center'), subLines=document.getElementById('sub-lines'),
+      subDetail=document.getElementById('sub-detail');
+let currentSatEls=[], currentLineEls=[];
+
+function openSubconstellation(nodeId, jumpToFacetType){
+    const node=data.nodes.find(n=>n.id===nodeId); if(!node) return;
+    const facets=node.facets||[];
+    currentSubNodeId = nodeId;
+
+    subLines.innerHTML=''; subDetail.classList.remove('open');
+    subCanvas.querySelectorAll('.sub-sat').forEach(el=>el.remove());
+    currentSatEls=[]; currentLineEls=[];
+    subCenter.textContent=node.label;
+
+    const canvasSize=subCanvas.offsetWidth||400;
+    const r=(38/100)*canvasSize, cx=canvasSize/2, cy=canvasSize/2;
+
+    facets.forEach((f,i)=>{
+        const angle=(2*Math.PI*i/facets.length)-Math.PI/2;
+        const sx=cx+r*Math.cos(angle), sy=cy+r*Math.sin(angle);
+        const meta=FACET_META[f.type]||FACET_META['historia'];
+
+        const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+        line.setAttribute('x1',cx); line.setAttribute('y1',cy);
+        line.setAttribute('x2',sx); line.setAttribute('y2',sy);
+        line.setAttribute('stroke','rgba(124,156,255,0.18)'); line.setAttribute('stroke-width','1');
+        line.setAttribute('stroke-dasharray','4 4'); line.classList.add('sub-line');
+        subLines.appendChild(line);
+        currentLineEls.push(line);
+
+        const sat=document.createElement('div');
+        sat.className=`sub-sat ${meta.cls}`;
+        sat.style.left=sx+'px'; sat.style.top=sy+'px';
+        sat.dataset.idx=i; sat.dataset.type=f.type;
+        // Guardar valores originais de posição
+        sat.dataset.origTop = sy+'px';
+        sat.dataset.origLeft = sx+'px';
+        sat.innerHTML=`<div class="sub-sat-bg"></div><div class="sub-sat-ring"></div><div class="sub-sat-icon">${meta.icon}</div><div class="sub-sat-label">${meta.label}</div>`;
+        sat.addEventListener('click',e=>{ e.stopPropagation(); selectSatellite(i,f,meta,sat); });
+        subCanvas.appendChild(sat);
+        currentSatEls.push(sat);
+        setTimeout(()=>sat.classList.add('in'),50+i*60);
+
+        if(jumpToFacetType && f.type===jumpToFacetType){
+            setTimeout(()=>selectSatellite(i,f,meta,sat), 120+i*60+300);
+        }
+    });
+
+    subOverlay.classList.add('open');
+}
+
+function resetAllSatPositions(){
+    currentSatEls.forEach(s => {
+        s.classList.remove('selected','dimmed');
+        s.style.position = 'absolute';
+        s.style.top = s.dataset.origTop || s.style.top;
+        s.style.left = s.dataset.origLeft || s.style.left;
+        s.style.transform = '';
+        s.style.width = '66px';
+        s.style.height = '66px';
+    });
+}
+
+function selectSatellite(idx, facet, meta, satEl){
+    resetAllSatPositions();
+    const sat = currentSatEls[idx];
+    if(!sat) return;
+    // Aplica selecionado
+    sat.classList.add('selected');
+    sat.style.position = 'fixed';
+    sat.style.top = 'calc(80px + var(--safe-top))';
+    sat.style.left = '20px';
+    sat.style.transform = 'scale(1.15)';
+    // Dim restante
+    currentSatEls.forEach((s,i) => {
+        if(i !== idx) s.classList.add('dimmed');
+    });
+    // Linhas
+    currentLineEls.forEach((l,i) => {
+        l.classList.remove('active','inactive');
+        if(i === idx) l.classList.add('active');
+        else l.classList.add('inactive');
+    });
+    openSubDetail(facet, meta);
+}
+
+function clearSatelliteSelection(){
+    resetAllSatPositions();
+    currentLineEls.forEach(l=>l.classList.remove('active','inactive'));
+}
+
+function openSubDetail(facet,meta){
+    subDetail.innerHTML=`
+        <button class="sd-close" id="sdClose">✕</button>
+        <div class="sd-eyebrow">${meta.icon} ${meta.label}</div>
+        <div class="sd-title">${facet.title}</div>
+        <p class="sd-body">${facet.body}</p>
+    `;
+    subDetail.classList.add('open');
+    document.getElementById('sdClose').onclick=e=>{
+        e.stopPropagation();
+        subDetail.classList.remove('open');
+        clearSatelliteSelection();
+    };
+}
+
+function closeSubconstellation(){
+    subOverlay.classList.remove('open');
+    subDetail.classList.remove('open');
+    resetAllSatPositions();
+    clearSatelliteSelection();
+    currentSubNodeId = null;
+}
+document.getElementById('sub-close').onclick=closeSubconstellation;
+subOverlay.addEventListener('click',e=>{ if(e.target===subOverlay) closeSubconstellation(); });
+
+document.getElementById('sub-add-facet').onclick = async () => {
+    if(!currentSubNodeId) return;
+    const node = data.nodes.find(n => n.id === currentSubNodeId);
+    if(!node) return;
+
+    const facetTypes = Object.entries(FACET_META).map(([value, meta]) => ({value, label: `${meta.icon} ${meta.label}`}));
+    const vals = await cosmosPrompt('Nova faceta', 'Cadastrar faceta', [
+        { key: 'type', type: 'select', options: facetTypes },
+        { key: 'title', placeholder: 'Título' },
+        { key: 'body', placeholder: 'Corpo do texto', type: 'textarea' }
+    ]);
+    if(!vals || !vals.type || !vals.title) return;
+
+    const snap = JSON.parse(JSON.stringify(data));
+    if(!node.facets) node.facets = [];
+    node.facets.push({ type: vals.type, title: vals.title, body: vals.body || '' });
+    saveData();
+    pushUndo(`Adição de faceta "${vals.title}" a "${node.label}"`, snap);
+    closeSubconstellation();
+    setTimeout(() => openSubconstellation(currentSubNodeId), 200);
+};
+
+/* Node/Edge Sheets */
+const nodeSheet=document.getElementById('node-sheet'), nodeContent=document.getElementById('node-content');
+function openNodeSheet(node){
+    const conns=data.links.filter(l=>l.source===node.id||l.target===node.id);
+    const facets=node.facets||[];
+    let h=`<div class="sheet-eyebrow">Conceito</div><div class="sheet-actions"><button class="btn btn-edit-s" id="eNBtn">✎ Editar</button><button class="btn btn-del-s" id="dNBtn">✕ Deletar</button></div><div class="sheet-title">${node.label}</div><p class="sheet-desc">${node.description||'<em style="opacity:.35">Sem descrição.</em>'}</p>`;
+    if(facets.length){
+        h+='<div class="conn-section-title">Subconstelações</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">';
+        facets.forEach(f=>{ const m=FACET_META[f.type]||FACET_META['historia']; h+=`<span class="label-pill sub-pill" data-nid="${node.id}" data-type="${f.type}">${m.icon} ${m.label}</span>`; });
+        h+='</div>';
+    }
+    if(conns.length){
+        h+='<div class="conn-section-title">Ligações</div>';
+        conns.forEach(l=>{ const oid=l.source===node.id?l.target:l.source; const other=data.nodes.find(n=>n.id===oid); h+=`<div class="conn-row"><span class="conn-node" data-id="${oid}">${other?other.label:oid}</span>${l.label?`<span class="label-pill" data-src="${l.source}" data-tgt="${l.target}">${l.label}</span>`:''}<span class="conn-end"><span class="icon-btn eL" data-src="${l.source}" data-tgt="${l.target}">✎</span><span class="icon-btn dL" data-src="${l.source}" data-tgt="${l.target}">✕</span></span></div>`; });
+    }
+    nodeContent.innerHTML=h; nodeSheet.classList.add('open');
+    document.getElementById('eNBtn').onclick=()=>editNode(node.id);
+    document.getElementById('dNBtn').onclick=()=>deleteNode(node.id);
+    nodeContent.querySelectorAll('.conn-node').forEach(el=>el.onclick=()=>selectNode(el.dataset.id,true));
+    nodeContent.querySelectorAll('.label-pill:not(.sub-pill)').forEach(el=>el.onclick=e=>{e.stopPropagation();openEdgeSheet(el.dataset.src,el.dataset.tgt);});
+    nodeContent.querySelectorAll('.sub-pill').forEach(el=>el.onclick=e=>{ e.stopPropagation(); closeNodeSheet(); openSubconstellation(el.dataset.nid,el.dataset.type); });
+    nodeContent.querySelectorAll('.eL').forEach(el=>el.onclick=e=>{e.stopPropagation();promptEditLink(el.dataset.src,el.dataset.tgt);});
+    nodeContent.querySelectorAll('.dL').forEach(el=>el.onclick=async e=>{ e.stopPropagation(); const ok=await cosmosConfirm('Deletar ligação','Esta ligação será removida da constelação.'); if(ok) doDeleteLink(el.dataset.src,el.dataset.tgt); });
+}
+function closeNodeSheet(){ nodeSheet.classList.remove('open'); }
+document.getElementById('close-node').onclick=clearAll;
+
+const edgeSheet=document.getElementById('edge-sheet'), edgeContent=document.getElementById('edge-content');
+function openEdgeSheet(srcId,tgtId){
+    const link=findLink(srcId,tgtId); if(!link) return;
+    const sN=data.nodes.find(n=>n.id===link.source), tN=data.nodes.find(n=>n.id===link.target);
+    edgeContent.innerHTML=`<div class="sheet-eyebrow">Ligação</div><div class="sheet-actions"><button class="btn btn-edit-s" id="eEBtn">✎ Editar</button><button class="btn btn-del-s" id="dEBtn">✕ Deletar</button></div><div class="sheet-title">${link.label||'<em style="opacity:.4;font-size:.95rem">sem rótulo</em>'}</div><div class="endpoint-row"><span class="ep-pill" data-id="${link.source}">${sN?sN.label:link.source}</span><span class="ep-arrow">⟶</span><span class="ep-pill" data-id="${link.target}">${tN?tN.label:link.target}</span></div><p class="sheet-desc">${link.desc||'<em style="opacity:.35">Sem descrição.</em>'}</p>`;
+    edgeSheet.classList.add('open');
+    document.getElementById('eEBtn').onclick=()=>promptEditLink(link.source,link.target);
+    document.getElementById('dEBtn').onclick=async()=>{ const ok=await cosmosConfirm('Deletar ligação',`Remover "${link.label||'sem rótulo'}"?`); if(ok) doDeleteLink(link.source,link.target); };
+    edgeContent.querySelectorAll('.ep-pill').forEach(el=>el.onclick=()=>{closeEdgeSheet();selectNode(el.dataset.id,true);});
+}
+function closeEdgeSheet(){ edgeSheet.classList.remove('open'); }
+document.getElementById('close-edge').onclick=closeEdgeSheet;
+
+/* CRUD */
+async function editNode(id){
+    const node=data.nodes.find(n=>n.id===id); if(!node) return;
+    const vals=await cosmosPrompt('Conceito','Editar conceito',[{key:'label',placeholder:'Nome',value:node.label},{key:'description',placeholder:'Descrição',value:node.description||'',type:'textarea'}]);
+    if(!vals) return;
+    const snap=JSON.parse(JSON.stringify(data));
+    node.label=vals.label.trim()||node.label; node.description=vals.description;
+    saveData(); updateGraph(); renderList(); selectNode(id,false);
+    pushUndo(`Edição de "${node.label}"`,snap);
+}
+async function deleteNode(id){
+    const node=data.nodes.find(n=>n.id===id); if(!node) return;
+    const ok=await cosmosConfirm('Deletar conceito',`"${node.label}" e todas as suas ligações serão removidos.`); if(!ok) return;
+    const snap=JSON.parse(JSON.stringify(data));
+    data.nodes=data.nodes.filter(n=>n.id!==id); data.links=data.links.filter(l=>l.source!==id&&l.target!==id);
+    saveData(); clearAll(); updateGraph(); renderList();
+    pushUndo(`Exclusão de "${node.label}"`,snap);
+}
+function doDeleteLink(src,tgt){
+    const link=findLink(src,tgt); if(!link) return;
+    const snap=JSON.parse(JSON.stringify(data));
+    data.links=data.links.filter(l=>!((l.source===src&&l.target===tgt)||(l.source===tgt&&l.target===src)));
+    saveData(); closeEdgeSheet(); updateGraph();
+    if(selectedNodeId){ const n=data.nodes.find(n=>n.id===selectedNodeId); if(n) openNodeSheet(n); }
+    pushUndo(`Exclusão da ligação "${link.label||'sem rótulo'}"`,snap);
+}
+async function promptEditLink(src,tgt){
+    const link=findLink(src,tgt); if(!link) return;
+    const vals=await cosmosPrompt('Ligação','Editar ligação',[{key:'label',placeholder:'Rótulo',value:link.label||''},{key:'desc',placeholder:'Descrição',value:link.desc||'',type:'textarea'}]);
+    if(!vals) return;
+    const snap=JSON.parse(JSON.stringify(data));
+    link.label=vals.label; link.desc=vals.desc;
+    saveData(); updateGraph(); openEdgeSheet(src,tgt);
+    if(selectedNodeId){ const n=data.nodes.find(n=>n.id===selectedNodeId); if(n) openNodeSheet(n); }
+    pushUndo(`Edição da ligação "${link.label||'sem rótulo'}"`,snap);
+}
+async function addConcept(){
+    const vals=await cosmosPrompt('Novo conceito','Adicionar à constelação',[{key:'label',placeholder:'Nome do conceito'},{key:'description',placeholder:'Descrição breve',type:'textarea'}]);
+    if(!vals||!vals.label.trim()) return;
+    const id=vals.label.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'-').replace(/[^a-z0-9-]/g,'');
+    if(!id||data.nodes.find(n=>n.id===id)){ showModal({eyebrow:'Atenção',title:'Conceito já existe ou nome inválido',body:'Tente um nome diferente.',buttons:[{label:'Ok',action:'ok',cls:'modal-btn-confirm'}]}); return; }
+    const snap=JSON.parse(JSON.stringify(data));
+    data.nodes.push({id,label:vals.label.trim(),description:vals.description,facets:[]});
+    saveData(); renderList(); updateGraph();
+    setTimeout(()=>selectNode(id,true),450);
+    pushUndo(`Adição de "${vals.label.trim()}"`,snap);
+}
+// MODIFICADO: primeiro toque não abre detalhes
+async function handleLinkClick(nodeId){
+    if(!linkFirstNode){
+        linkFirstNode = nodeId;
+        selectNodeSilently(nodeId);
+        const lbl = (data.nodes.find(n=>n.id===nodeId)||{}).label||nodeId;
+        document.getElementById('link-banner').textContent = `⟡ Origem: "${lbl}" — clique no destino`;
+    } else if(linkFirstNode === nodeId){
+        exitLinkMode();
+    } else {
+        const vals = await cosmosPrompt('Nova ligação','Definir ligação',[{key:'label',placeholder:'Rótulo (ex: causa, articula…)'},{key:'desc',placeholder:'Descrição da relação',type:'textarea'}]);
+        if(vals){
+            if(findLink(linkFirstNode,nodeId)){ showModal({eyebrow:'Atenção',title:'Ligação já existe',body:'Estes conceitos já estão conectados.',buttons:[{label:'Ok',action:'ok',cls:'modal-btn-confirm'}]}); }
+            else {
+                const snap = JSON.parse(JSON.stringify(data));
+                data.links.push({source:linkFirstNode,target:nodeId,label:vals.label||'',desc:vals.desc||''});
+                saveData(); updateGraph();
+                pushUndo(`Nova ligação "${vals.label||'sem rótulo'}"`,snap);
+            }
+        }
+        exitLinkMode();
+    }
+}
+function exitLinkMode(){ linkMode=false; linkFirstNode=null; document.getElementById('link-fab').classList.remove('active'); document.getElementById('link-banner').classList.remove('visible'); clearAll(); }
+
+/* Graph Update */
+function updateGraph(){ if(!network) return; network.body.data.nodes.clear(); network.body.data.edges.clear(); network.body.data.nodes.add(makeVisNodes()); network.body.data.edges.add(makeVisEdges()); applyColors(); }
+
+/* Export/Import com Desfazer no Modal */
+function showExportModal(){
+    document.getElementById('modal-eyebrow').textContent='Exportar';
+    document.getElementById('modal-title').textContent='Escolha o formato';
+    document.getElementById('modal-body').innerHTML = `<p style="font-size:0.75rem; color:rgba(200,210,255,0.4); margin-bottom:12px;">Última exportação: ${lastUndoTime || 'nenhuma'}</p>`;
+    document.getElementById('modal-fields').innerHTML=`
+        <div class="export-option" id="exp-json"><div class="export-option-icon">📄</div><div class="export-option-info"><div class="export-option-title">JSON</div><div class="export-option-desc">Backup completo · reimportável</div></div></div>
+        <div class="export-option" id="exp-md"><div class="export-option-icon">📝</div><div class="export-option-info"><div class="export-option-title">Markdown (.md)</div><div class="export-option-desc">Legível em qualquer app de notas</div></div></div>
+        <div class="export-option" id="exp-txt"><div class="export-option-icon">🗒️</div><div class="export-option-info"><div class="export-option-title">Texto simples (.txt)</div><div class="export-option-desc">Universal · WhatsApp, e-mail, Word</div></div></div>
+        <div class="export-option" id="exp-print"><div class="export-option-icon">🖨️</div><div class="export-option-info"><div class="export-option-title">Imprimir / Salvar PDF</div><div class="export-option-desc">Use "Salvar como PDF" no diálogo de impressão</div></div></div>
+    `;
+    document.getElementById('modal-actions').innerHTML=`<button class="modal-btn modal-btn-cancel" id="exp-cancel">Fechar</button>`;
+    modalOverlay.classList.add('open');
+    document.getElementById('exp-cancel').onclick=()=>modalOverlay.classList.remove('open');
+    document.getElementById('exp-json').onclick=()=>{ modalOverlay.classList.remove('open'); dlFile('psy-constellation.json',JSON.stringify(data,null,2),'application/json'); lastUndoTime=new Date().toLocaleString('pt-BR'); };
+    document.getElementById('exp-md').onclick=()=>{ modalOverlay.classList.remove('open'); dlFile('psy-constellation.md',buildMarkdown(),'text/markdown'); lastUndoTime=new Date().toLocaleString('pt-BR'); };
+    document.getElementById('exp-txt').onclick=()=>{ modalOverlay.classList.remove('open'); dlFile('psy-constellation.txt',buildText(),'text/plain'); lastUndoTime=new Date().toLocaleString('pt-BR'); };
+    document.getElementById('exp-print').onclick=()=>{ modalOverlay.classList.remove('open'); printView(); lastUndoTime=new Date().toLocaleString('pt-BR'); };
+}
+function dlFile(name,content,mime){ const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(new Blob([content],{type:mime})),download:name}); a.click(); }
+function buildMarkdown(){ let md=`# Constelação Psy\n\n`; data.nodes.forEach(n=>{ md+=`## ${n.label}\n\n${n.description||''}\n\n`; (n.facets||[]).forEach(f=>{ const m=FACET_META[f.type]||{}; md+=`### ${m.icon||''} ${f.title}\n\n${f.body}\n\n`; }); const conns=data.links.filter(l=>l.source===n.id||l.target===n.id); if(conns.length){ md+=`**Ligações:** `+conns.map(l=>{ const oid=l.source===n.id?l.target:l.source; const o=data.nodes.find(x=>x.id===oid); return `${o?o.label:oid} (${l.label||'—'})`; }).join(' · ')+'\n\n'; } }); md+=`---\n*Exportado em ${new Date().toLocaleDateString('pt-BR')}*\n`; return md; }
+function buildText(){ let txt=`CONSTELAÇÃO PSY\n${'═'.repeat(40)}\n\n`; data.nodes.forEach(n=>{ txt+=`${n.label.toUpperCase()}\n${'-'.repeat(n.label.length)}\n${n.description||''}\n\n`; (n.facets||[]).forEach(f=>{ txt+=`[${f.title}]\n${f.body}\n\n`; }); const conns=data.links.filter(l=>l.source===n.id||l.target===n.id); if(conns.length){ txt+=`Ligações:\n`; conns.forEach(l=>{ const oid=l.source===n.id?l.target:l.source; const o=data.nodes.find(x=>x.id===oid); txt+=`  → ${o?o.label:oid} (${l.label||'—'}): ${l.desc||''}\n`; }); } txt+=`\n${'─'.repeat(40)}\n\n`; }); return txt; }
+function printView(){ const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Constelação Psy</title><style>body{font-family:Georgia,serif;max-width:700px;margin:40px auto;color:#111;line-height:1.6;}h1{font-size:1.8rem;border-bottom:2px solid #333;padding-bottom:8px;}h2{font-size:1.3rem;margin-top:32px;color:#222;}h3{font-size:1rem;color:#555;font-style:italic;}.conn{font-size:.85rem;color:#444;margin-top:8px;}.facet{margin:6px 0 6px 16px;padding:8px 12px;border-left:3px solid #ccc;}.facet h3{margin:0 0 4px;font-size:.9rem;}.facet p{margin:0;font-size:.85rem;color:#555;}hr{border:none;border-top:1px solid #ddd;margin:24px 0;}footer{font-size:.75rem;color:#999;margin-top:40px;}</style></head><body><h1>✦ Constelação Psy</h1>${data.nodes.map(n=>{ const conns=data.links.filter(l=>l.source===n.id||l.target===n.id); return `<h2>${n.label}</h2><p>${n.description||''}</p>${(n.facets||[]).map(f=>{ const m=FACET_META[f.type]||{}; return `<div class="facet"><h3>${m.icon||''} ${f.title}</h3><p>${f.body}</p></div>`; }).join('')}${conns.length?`<div class="conn"><strong>Ligações:</strong> ${conns.map(l=>{ const oid=l.source===n.id?l.target:l.source; const o=data.nodes.find(x=>x.id===oid); return `${o?o.label:oid} <em>(${l.label||'—'})</em>`; }).join(' · ')}</div>`:''}<hr>`; }).join('')}<footer>Exportado em ${new Date().toLocaleDateString('pt-BR')}</footer></body></html>`; const w=window.open('','_blank'); w.document.write(html); w.document.close(); setTimeout(()=>w.print(),400); }
+
+function showImportModal(){
+    document.getElementById('modal-eyebrow').textContent='Importar';
+    document.getElementById('modal-title').textContent='Carregar constelação';
+    document.getElementById('modal-body').innerHTML = `<p style="font-size:0.75rem; color:rgba(200,210,255,0.4); margin-bottom:12px;">Última importação: ${lastUndoTime || 'nenhuma'}</p><p>Cole o JSON abaixo <em>ou</em> use o botão para escolher um arquivo.</p>`;
+    document.getElementById('modal-fields').innerHTML=`
+        <textarea class="paste-area" id="paste-json" placeholder='Cole aqui o JSON exportado anteriormente…' rows="6"></textarea>
+        <button class="modal-btn modal-btn-cancel" id="imp-file-btn" style="width:100%;text-align:center;margin-bottom:8px">📂 Escolher arquivo JSON</button>
+        <button class="modal-btn modal-btn-cancel" id="imp-model-btn" style="width:100%;text-align:center;margin-bottom:8px">📋 Modelo de importação</button>
+    `;
+    document.getElementById('modal-actions').innerHTML=`
+        <button class="modal-btn modal-btn-cancel" id="imp-cancel">Cancelar</button>
+        <button class="modal-btn modal-btn-undo" id="imp-undo" style="display:${lastUndoSnapshot?'inline-block':'none'};">↩ Desfazer última importação</button>
+        <button class="modal-btn modal-btn-confirm" id="imp-ok">Importar</button>
+    `;
+    modalOverlay.classList.add('open');
+    document.getElementById('imp-cancel').onclick=()=>modalOverlay.classList.remove('open');
+    document.getElementById('imp-file-btn').onclick=()=>document.getElementById('import-file').click();
+    document.getElementById('imp-model-btn').onclick=()=>{ document.getElementById('paste-json').value = JSON.stringify({nodes:[{id:"exemplo",label:"Exemplo",description:"Descrição do conceito",facets:[{type:"historia",title:"Origem",body:"Corpo do texto"}]}],links:[{source:"exemplo",target:"gozo",label:"rótulo",desc:"Descrição da relação"}]}, null, 2); };
+    document.getElementById('imp-ok').onclick=()=>{ const txt=document.getElementById('paste-json').value.trim(); if(!txt){ modalOverlay.classList.remove('open'); return; } tryImportJSON(txt); };
+    document.getElementById('imp-undo').onclick=()=>{ if(performUndo()){ modalOverlay.classList.remove('open'); showModal({eyebrow:'Desfeito',title:'Última importação revertida',body:'A constelação anterior foi restaurada.',buttons:[{label:'Ok',action:'ok',cls:'modal-btn-confirm'}]}); } };
+}
+
+function tryImportJSON(txt){
+    modalOverlay.classList.remove('open');
+    try{
+        const imp=JSON.parse(txt);
+        if(!imp.nodes||!imp.links) throw new Error('Formato inválido. Esperado "nodes" e "links".');
+        imp.links=normalizeLinks(imp.links);
+        const snap=JSON.parse(JSON.stringify(data));
+        imp.nodes.forEach(n => { if(!data.nodes.find(ex=>ex.id===n.id)){ if(!n.facets) n.facets=[]; data.nodes.push(n); } });
+        imp.links.forEach(l => { const exists=data.links.find(el=>(el.source===l.source&&el.target===l.target)||(el.source===l.target&&el.target===l.source)); if(!exists) data.links.push(l); });
+        saveData(); updateGraph(); renderList(); clearAll();
+        pushUndo('Importação (mesclagem)', snap);
+        lastUndoTime = new Date().toLocaleString('pt-BR');
+        showModal({eyebrow:'Sucesso',title:'Constelação mesclada!',body:'Os novos conceitos e ligações foram adicionados.',buttons:[{label:'Ok',action:'ok',cls:'modal-btn-confirm'}]});
+    }catch(err){
+        showModal({eyebrow:'Erro',title:'Falha na importação',body:err.message,buttons:[{label:'Ok',action:'ok',cls:'modal-btn-cancel'}]});
+    }
+}
+
+document.getElementById('import-btn').onclick=()=>showImportModal();
+document.getElementById('import-file').onchange=e=>{
+    const file=e.target.files[0]; if(!file) return;
+    const reader=new FileReader();
+    reader.onload=ev=>tryImportJSON(ev.target.result);
+    reader.readAsText(file); e.target.value='';
+};
+
+/* List & UI */
+function renderList(filter){
+    const list=document.getElementById('concept-list');
+    const term=(filter||'').toLowerCase();
+    const nodes=term?data.nodes.filter(n=>n.label.toLowerCase().includes(term)||(n.description||'').toLowerCase().includes(term)):data.nodes;
+    list.innerHTML=nodes.length?nodes.map(n=>`<div class="concept-item" data-id="${n.id}">${n.label}</div>`).join(''):'<p style="color:rgba(200,210,255,.22);font-size:.8rem;padding:8px 10px">Nenhum resultado.</p>';
+    list.querySelectorAll('.concept-item').forEach(el=>el.onclick=()=>{selectNode(el.dataset.id,true);document.getElementById('sidebar').classList.remove('open');});
+}
+
+document.getElementById('menu-toggle').onclick=()=>document.getElementById('sidebar').classList.toggle('open');
+document.getElementById('close-sidebar-btn').onclick=()=>document.getElementById('sidebar').classList.remove('open');
+document.getElementById('search-input').addEventListener('input',e=>{ renderList(e.target.value); if(e.target.value){ const f=data.nodes.find(n=>n.label.toLowerCase().includes(e.target.value.toLowerCase())); if(f) selectNode(f.id,true); } else clearAll(); });
+document.getElementById('add-fab').onclick=()=>addConcept();
+document.getElementById('link-fab').onclick=()=>{ linkMode=!linkMode; linkFirstNode=null; document.getElementById('link-fab').classList.toggle('active',linkMode); const b=document.getElementById('link-banner'); if(linkMode){b.textContent='⟡ Modo ligação — clique no nó origem';b.classList.add('visible');}else exitLinkMode(); };
+document.getElementById('fit-fab').onclick=()=>network.fit({animation:true});
+document.getElementById('export-btn').onclick=showExportModal;
+
+/* Boot */
+loadData(); initNetwork(); renderList();
+})();
+</script>
+</body>
+</html>

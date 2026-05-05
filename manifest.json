@@ -1,0 +1,17 @@
+{
+  "name": "Psy Constellation",
+  "short_name": "PsyConst",
+  "description": "Mapa conceitual psicanalítico interativo",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#04060F",
+  "theme_color": "#04060F",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' fill='%2304060F'/><text x='96' y='130' text-anchor='middle' font-size='120' fill='%237C9CFF'>✦</text></svg>",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
